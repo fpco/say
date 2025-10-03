@@ -37,7 +37,8 @@ import           GHC.IO.Handle.Text              (commitBuffer')
 import           GHC.IO.Handle.Types             (BufferList (..),
                                                   Handle__ (..))
 import           System.IO                       (Handle, Newline (..), stderr,
-                                                  stdout)
+                                                  stdout, hGetEncoding,
+                                                  hGetNewlineMode, outputNL)
 
 -- | Send a 'Text' to standard output, appending a newline, and chunking the
 -- data. By default, the chunk size is 2048 characters, so any messages below
@@ -95,13 +96,14 @@ sayErrShow = hSayShow stderr
 -- @since 0.1.0.0
 hSay :: MonadIO m => Handle -> Text -> m ()
 hSay h msg =
-  liftIO $ join $ wantWritableHandle "hSay" h $ \h_ -> do
-    let nl = haOutputNL h_
-    if fmap textEncodingName (haCodec h_) == Just "UTF-8"
+  liftIO $ join $ do
+    nl <- outputNL <$> hGetNewlineMode h
+    maybeEnc <- hGetEncoding h
+    if fmap textEncodingName maybeEnc == Just "UTF-8"
       then return $ case nl of
                       LF   -> viaUtf8Raw
                       CRLF -> viaUtf8CRLF
-      else do
+      else wantWritableHandle "hSay" h $ \h_ -> do
         buf <- getSpareBuffer h_
         return $
           case nl of
